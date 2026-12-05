@@ -1,0 +1,445 @@
+import sys
+
+from PySide6.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QFormLayout,
+    QGroupBox, QLabel, QComboBox, QPushButton, QTextEdit
+)
+
+
+class PyEmbeddedIDE(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("PyEmbedded IDE - STM32F103C8T6")
+        self.setGeometry(100, 100, 1100, 750)
+        self.setup_ui()
+
+    def add_combo(self, items, default=None):
+        combo = QComboBox()
+        combo.addItems(items)
+        if default:
+            combo.setCurrentText(default)
+        return combo
+
+    def setup_ui(self):
+        central = QWidget()
+        self.setCentralWidget(central)
+        layout = QVBoxLayout(central)
+
+        title = QLabel("PyEmbedded IDE")
+        title.setStyleSheet("font-size: 24px; font-weight: bold;")
+        layout.addWidget(title)
+
+        mcu_box = QGroupBox("Microcontroller")
+        mcu_form = QFormLayout(mcu_box)
+        self.mcu_combo = self.add_combo(["STM32F103C8T6"])
+        mcu_form.addRow("Select MCU:", self.mcu_combo)
+        layout.addWidget(mcu_box)
+
+        uart_box = QGroupBox("UART Configuration")
+        uart_form = QFormLayout(uart_box)
+        self.uart_combo = self.add_combo(["USART1", "USART2", "USART3"])
+        self.baud_combo = self.add_combo(
+            ["9600", "19200", "38400", "57600", "115200"], "115200")
+        self.word_combo = self.add_combo(["8 Bits", "9 Bits"], "8 Bits")
+        self.stop_combo = self.add_combo(["1 Stop Bit", "2 Stop Bits"])
+        self.parity_combo = self.add_combo(["None", "Even", "Odd"])
+        self.mode_combo = self.add_combo(["TX + RX", "TX Only", "RX Only"])
+        uart_form.addRow("UART:", self.uart_combo)
+        uart_form.addRow("Baud rate:", self.baud_combo)
+        uart_form.addRow("Word length:", self.word_combo)
+        uart_form.addRow("Stop bits:", self.stop_combo)
+        uart_form.addRow("Parity:", self.parity_combo)
+        uart_form.addRow("Mode:", self.mode_combo)
+        uart_button = QPushButton("Generate UART C Code")
+        uart_button.clicked.connect(self.generate_uart_code)
+        uart_form.addRow(uart_button)
+        layout.addWidget(uart_box)
+
+        gpio_box = QGroupBox("GPIO Configuration")
+        gpio_form = QFormLayout(gpio_box)
+        self.gpio_port_combo = self.add_combo(["GPIOA", "GPIOB", "GPIOC"])
+        self.gpio_pin_combo = self.add_combo([f"GPIO_PIN_{i}" for i in range(16)])
+        self.gpio_mode_combo = self.add_combo([
+            "GPIO_MODE_OUTPUT_PP", "GPIO_MODE_INPUT",
+            "GPIO_MODE_ANALOG", "GPIO_MODE_AF_PP"])
+        self.gpio_pull_combo = self.add_combo([
+            "GPIO_NOPULL", "GPIO_PULLUP", "GPIO_PULLDOWN"])
+        self.gpio_speed_combo = self.add_combo([
+            "GPIO_SPEED_FREQ_LOW", "GPIO_SPEED_FREQ_MEDIUM",
+            "GPIO_SPEED_FREQ_HIGH"])
+        gpio_form.addRow("Port:", self.gpio_port_combo)
+        gpio_form.addRow("Pin:", self.gpio_pin_combo)
+        gpio_form.addRow("Mode:", self.gpio_mode_combo)
+        gpio_form.addRow("Pull:", self.gpio_pull_combo)
+        gpio_form.addRow("Speed:", self.gpio_speed_combo)
+        gpio_button = QPushButton("Generate GPIO C Code")
+        gpio_button.clicked.connect(self.generate_gpio_code)
+        gpio_form.addRow(gpio_button)
+        layout.addWidget(gpio_box)
+
+        adc_box = QGroupBox("ADC Configuration")
+        adc_form = QFormLayout(adc_box)
+        self.adc_combo = self.add_combo(["ADC1", "ADC2"])
+        self.adc_channel_combo = self.add_combo(
+            [f"ADC_CHANNEL_{i}" for i in range(10)])
+        self.adc_resolution_combo = self.add_combo(["12-bit"])
+        self.adc_conversion_combo = self.add_combo(
+            ["Single Conversion", "Continuous Conversion"])
+        self.adc_alignment_combo = self.add_combo(
+            ["ADC_DATAALIGN_RIGHT", "ADC_DATAALIGN_LEFT"])
+        adc_form.addRow("ADC:", self.adc_combo)
+        adc_form.addRow("Input channel:", self.adc_channel_combo)
+        adc_form.addRow("Resolution:", self.adc_resolution_combo)
+        adc_form.addRow("Conversion:", self.adc_conversion_combo)
+        adc_form.addRow("Data alignment:", self.adc_alignment_combo)
+        adc_button = QPushButton("Generate ADC C Code")
+        adc_button.clicked.connect(self.generate_adc_code)
+        adc_form.addRow(adc_button)
+        layout.addWidget(adc_box)
+
+        i2c_box = QGroupBox("I2C Configuration")
+        i2c_form = QFormLayout(i2c_box)
+        self.i2c_combo = self.add_combo(["I2C1", "I2C2"])
+        self.i2c_speed_combo = self.add_combo(["100000", "400000"], "100000")
+        self.i2c_address_mode_combo = self.add_combo(
+            ["I2C_ADDRESSINGMODE_7BIT", "I2C_ADDRESSINGMODE_10BIT"])
+        self.i2c_address_combo = self.add_combo(
+            ["0x08", "0x10", "0x20", "0x48", "0x68", "0x7F"], "0x48")
+        i2c_form.addRow("I2C:", self.i2c_combo)
+        i2c_form.addRow("Clock speed (Hz):", self.i2c_speed_combo)
+        i2c_form.addRow("Addressing mode:", self.i2c_address_mode_combo)
+        i2c_form.addRow("Own device address:", self.i2c_address_combo)
+        i2c_button = QPushButton("Generate I2C C Code")
+        i2c_button.clicked.connect(self.generate_i2c_code)
+        i2c_form.addRow(i2c_button)
+        layout.addWidget(i2c_box)
+
+        spi_box = QGroupBox("SPI Configuration")
+        spi_form = QFormLayout(spi_box)
+        self.spi_combo = self.add_combo(["SPI1", "SPI2"])
+        self.spi_mode_combo = self.add_combo(["SPI_MODE_MASTER", "SPI_MODE_SLAVE"])
+        self.spi_prescaler_combo = self.add_combo([
+            "SPI_BAUDRATEPRESCALER_2", "SPI_BAUDRATEPRESCALER_4",
+            "SPI_BAUDRATEPRESCALER_8", "SPI_BAUDRATEPRESCALER_16",
+            "SPI_BAUDRATEPRESCALER_32", "SPI_BAUDRATEPRESCALER_64",
+            "SPI_BAUDRATEPRESCALER_128", "SPI_BAUDRATEPRESCALER_256"
+        ], "SPI_BAUDRATEPRESCALER_8")
+        self.spi_cpol_combo = self.add_combo(["SPI_POLARITY_LOW", "SPI_POLARITY_HIGH"])
+        self.spi_cpha_combo = self.add_combo(["SPI_PHASE_1EDGE", "SPI_PHASE_2EDGE"])
+        self.spi_bits_combo = self.add_combo(["SPI_DATASIZE_8BIT", "SPI_DATASIZE_16BIT"])
+        self.spi_order_combo = self.add_combo(["SPI_FIRSTBIT_MSB", "SPI_FIRSTBIT_LSB"])
+        spi_form.addRow("SPI:", self.spi_combo)
+        spi_form.addRow("Mode:", self.spi_mode_combo)
+        spi_form.addRow("Baud-rate prescaler:", self.spi_prescaler_combo)
+        spi_form.addRow("Clock polarity:", self.spi_cpol_combo)
+        spi_form.addRow("Clock phase:", self.spi_cpha_combo)
+        spi_form.addRow("Data size:", self.spi_bits_combo)
+        spi_form.addRow("Bit order:", self.spi_order_combo)
+        spi_button = QPushButton("Generate SPI C Code")
+        spi_button.clicked.connect(self.generate_spi_code)
+        spi_form.addRow(spi_button)
+        layout.addWidget(spi_box)
+
+        output_box = QGroupBox("Generated STM32 HAL C Code")
+        output_layout = QVBoxLayout(output_box)
+        self.output = QTextEdit()
+        self.output.setPlaceholderText("Generated C code will appear here...")
+        self.output.setMinimumHeight(200)
+        output_layout.addWidget(self.output)
+        layout.addWidget(output_box)
+
+        clear_button = QPushButton("Clear Output")
+        clear_button.clicked.connect(self.output.clear)
+        layout.addWidget(clear_button)
+
+    def generate_uart_code(self):
+        uart = self.uart_combo.currentText()
+        number = uart[-1]
+        baud = self.baud_combo.currentText()
+        word = ("UART_WORDLENGTH_8B" if self.word_combo.currentText() == "8 Bits"
+                else "UART_WORDLENGTH_9B")
+        stop = ("UART_STOPBITS_1" if self.stop_combo.currentText() == "1 Stop Bit"
+                else "UART_STOPBITS_2")
+        parity = {
+            "None": "UART_PARITY_NONE",
+            "Even": "UART_PARITY_EVEN",
+            "Odd": "UART_PARITY_ODD"
+        }[self.parity_combo.currentText()]
+        mode = {
+            "TX + RX": "UART_MODE_TX_RX",
+            "TX Only": "UART_MODE_TX",
+            "RX Only": "UART_MODE_RX"
+        }[self.mode_combo.currentText()]
+
+        pin_map = {
+            "USART1": ("GPIOA", "GPIO_PIN_9", "GPIO_PIN_10"),
+            "USART2": ("GPIOA", "GPIO_PIN_2", "GPIO_PIN_3"),
+            "USART3": ("GPIOB", "GPIO_PIN_10", "GPIO_PIN_11")
+        }
+        port, tx_pin, rx_pin = pin_map[uart]
+
+        code = f'''/* UART configuration for {uart} */
+UART_HandleTypeDef huart{number};
+
+void MX_{uart}_UART_Init(void)
+{{
+    huart{number}.Instance = {uart};
+    huart{number}.Init.BaudRate = {baud};
+    huart{number}.Init.WordLength = {word};
+    huart{number}.Init.StopBits = {stop};
+    huart{number}.Init.Parity = {parity};
+    huart{number}.Init.Mode = {mode};
+    huart{number}.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+    huart{number}.Init.OverSampling = UART_OVERSAMPLING_16;
+
+    if (HAL_UART_Init(&huart{number}) != HAL_OK)
+    {{
+        Error_Handler();
+    }}
+}}
+
+void HAL_UART_MspInit(UART_HandleTypeDef *uartHandle)
+{{
+    GPIO_InitTypeDef GPIO_InitStruct = {{0}};
+
+    if (uartHandle->Instance == {uart})
+    {{
+        __HAL_RCC_{port}_CLK_ENABLE();
+        __HAL_RCC_{uart}_CLK_ENABLE();
+
+        if ({mode} != UART_MODE_RX)
+        {{
+            GPIO_InitStruct.Pin = {tx_pin};
+            GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
+            GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
+            HAL_GPIO_Init({port}, &GPIO_InitStruct);
+        }}
+
+        if ({mode} != UART_MODE_TX)
+        {{
+            GPIO_InitStruct.Pin = {rx_pin};
+            GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+            GPIO_InitStruct.Pull = GPIO_NOPULL;
+            HAL_GPIO_Init({port}, &GPIO_InitStruct);
+        }}
+    }}
+}}
+'''
+        self.output.setPlainText(code)
+
+    def generate_gpio_code(self):
+        port = self.gpio_port_combo.currentText()
+        pin = self.gpio_pin_combo.currentText()
+        mode = self.gpio_mode_combo.currentText()
+        pull = self.gpio_pull_combo.currentText()
+        speed = self.gpio_speed_combo.currentText()
+
+        code = f'''/* GPIO configuration */
+void MX_GPIO_Init(void)
+{{
+    GPIO_InitTypeDef GPIO_InitStruct = {{0}};
+
+    __HAL_RCC_{port}_CLK_ENABLE();
+
+    GPIO_InitStruct.Pin = {pin};
+    GPIO_InitStruct.Mode = {mode};
+    GPIO_InitStruct.Pull = {pull};
+    GPIO_InitStruct.Speed = {speed};
+    HAL_GPIO_Init({port}, &GPIO_InitStruct);
+}}
+'''
+        self.output.setPlainText(code)
+
+    def generate_adc_code(self):
+        adc = self.adc_combo.currentText()
+        number = adc[-1]
+        channel = self.adc_channel_combo.currentText()
+        channel_number = int(channel.split("_")[-1])
+
+        if channel_number <= 7:
+            port, pin = "GPIOA", f"GPIO_PIN_{channel_number}"
+        elif channel_number == 8:
+            port, pin = "GPIOB", "GPIO_PIN_0"
+        else:
+            port, pin = "GPIOB", "GPIO_PIN_1"
+
+        continuous = (
+            "ENABLE" if self.adc_conversion_combo.currentText()
+            == "Continuous Conversion" else "DISABLE")
+        alignment = self.adc_alignment_combo.currentText()
+
+        code = f'''/* ADC configuration for STM32F103C8T6 */
+ADC_HandleTypeDef hadc{number};
+
+void MX_{adc}_Init(void)
+{{
+    ADC_ChannelConfTypeDef sConfig = {{0}};
+    GPIO_InitTypeDef GPIO_InitStruct = {{0}};
+
+    __HAL_RCC_{port}_CLK_ENABLE();
+    __HAL_RCC_{adc}_CLK_ENABLE();
+
+    /* Configure ADC input pin as analog */
+    GPIO_InitStruct.Pin = {pin};
+    GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
+    GPIO_InitStruct.Pull = GPIO_NOPULL;
+    HAL_GPIO_Init({port}, &GPIO_InitStruct);
+
+    hadc{number}.Instance = {adc};
+    hadc{number}.Init.ScanConvMode = ADC_SCAN_DISABLE;
+    hadc{number}.Init.ContinuousConvMode = {continuous};
+    hadc{number}.Init.DiscontinuousConvMode = DISABLE;
+    hadc{number}.Init.ExternalTrigConv = ADC_SOFTWARE_START;
+    hadc{number}.Init.DataAlign = {alignment};
+    hadc{number}.Init.NbrOfConversion = 1;
+
+    if (HAL_ADC_Init(&hadc{number}) != HAL_OK)
+    {{
+        Error_Handler();
+    }}
+
+    sConfig.Channel = {channel};
+    sConfig.Rank = ADC_REGULAR_RANK_1;
+    sConfig.SamplingTime = ADC_SAMPLETIME_55CYCLES_5;
+
+    if (HAL_ADC_ConfigChannel(&hadc{number}, &sConfig) != HAL_OK)
+    {{
+        Error_Handler();
+    }}
+}}
+
+uint32_t Read_ADC{number}_Value(void)
+{{
+    uint32_t adc_value = 0;
+
+    HAL_ADC_Start(&hadc{number});
+
+    if (HAL_ADC_PollForConversion(&hadc{number}, 100) == HAL_OK)
+    {{
+        adc_value = HAL_ADC_GetValue(&hadc{number});
+    }}
+
+    HAL_ADC_Stop(&hadc{number});
+    return adc_value;
+}}
+'''
+        self.output.setPlainText(code)
+
+
+    def generate_i2c_code(self):
+        i2c = self.i2c_combo.currentText()
+        number = i2c[-1]
+        clock_speed = self.i2c_speed_combo.currentText()
+        address_mode = self.i2c_address_mode_combo.currentText()
+        own_address = int(self.i2c_address_combo.currentText(), 16)
+
+        # STM32F103C8T6 default pin mapping:
+        # I2C1: PB6=SCL, PB7=SDA; I2C2: PB10=SCL, PB11=SDA.
+        pin_map = {
+            "I2C1": ("GPIO_PIN_6", "GPIO_PIN_7"),
+            "I2C2": ("GPIO_PIN_10", "GPIO_PIN_11")
+        }
+        scl_pin, sda_pin = pin_map[i2c]
+
+        code = f'''/* I2C configuration for STM32F103C8T6 */
+I2C_HandleTypeDef hi2c{number};
+
+void MX_{i2c}_Init(void)
+{{
+    GPIO_InitTypeDef GPIO_InitStruct = {{0}};
+
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+    __HAL_RCC_{i2c}_CLK_ENABLE();
+
+    /* Configure SCL and SDA as alternate-function open-drain */
+    GPIO_InitStruct.Pin = {scl_pin} | {sda_pin};
+    GPIO_InitStruct.Mode = GPIO_MODE_AF_OD;
+    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
+    HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+
+    hi2c{number}.Instance = {i2c};
+    hi2c{number}.Init.ClockSpeed = {clock_speed};
+    hi2c{number}.Init.DutyCycle = I2C_DUTYCYCLE_2;
+    hi2c{number}.Init.OwnAddress1 = {own_address};
+    hi2c{number}.Init.AddressingMode = {address_mode};
+    hi2c{number}.Init.DualAddressMode = I2C_DUALADDRESS_DISABLE;
+    hi2c{number}.Init.OwnAddress2 = 0;
+    hi2c{number}.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
+    hi2c{number}.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
+
+    if (HAL_I2C_Init(&hi2c{number}) != HAL_OK)
+    {{
+        Error_Handler();
+    }}
+}}
+'''
+        self.output.setPlainText(code)
+
+
+    def generate_spi_code(self):
+        spi = self.spi_combo.currentText()
+        number = spi[-1]
+        mode = self.spi_mode_combo.currentText()
+        prescaler = self.spi_prescaler_combo.currentText()
+        cpol = self.spi_cpol_combo.currentText()
+        cpha = self.spi_cpha_combo.currentText()
+        data_size = self.spi_bits_combo.currentText()
+        first_bit = self.spi_order_combo.currentText()
+
+        # STM32F103C8T6 default SPI pin mapping.
+        if spi == "SPI1":
+            port = "GPIOA"
+            sck_pin, miso_pin, mosi_pin = ("GPIO_PIN_5", "GPIO_PIN_6", "GPIO_PIN_7")
+        else:
+            port = "GPIOB"
+            sck_pin, miso_pin, mosi_pin = ("GPIO_PIN_13", "GPIO_PIN_14", "GPIO_PIN_15")
+
+        code = f'''/* SPI configuration for STM32F103C8T6 */
+SPI_HandleTypeDef hspi{number};
+
+void MX_{spi}_Init(void)
+{{
+    GPIO_InitTypeDef GPIO_InitStruct = {{0}};
+
+    __HAL_RCC_{port}_CLK_ENABLE();
+    __HAL_RCC_{spi}_CLK_ENABLE();
+
+    /* Configure SCK and MOSI pins */
+    GPIO_InitStruct.Pin = {sck_pin} | {mosi_pin};
+    GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
+    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
+    HAL_GPIO_Init({port}, &GPIO_InitStruct);
+
+    /* Configure MISO pin */
+    GPIO_InitStruct.Pin = {miso_pin};
+    GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+    GPIO_InitStruct.Pull = GPIO_NOPULL;
+    HAL_GPIO_Init({port}, &GPIO_InitStruct);
+
+    hspi{number}.Instance = {spi};
+    hspi{number}.Init.Mode = {mode};
+    hspi{number}.Init.Direction = SPI_DIRECTION_2LINES;
+    hspi{number}.Init.DataSize = {data_size};
+    hspi{number}.Init.CLKPolarity = {cpol};
+    hspi{number}.Init.CLKPhase = {cpha};
+    hspi{number}.Init.NSS = SPI_NSS_SOFT;
+    hspi{number}.Init.BaudRatePrescaler = {prescaler};
+    hspi{number}.Init.FirstBit = {first_bit};
+    hspi{number}.Init.TIMode = SPI_TIMODE_DISABLE;
+    hspi{number}.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;
+    hspi{number}.Init.CRCPolynomial = 7;
+
+    if (HAL_SPI_Init(&hspi{number}) != HAL_OK)
+    {{
+        Error_Handler();
+    }}
+}}
+'''
+        self.output.setPlainText(code)
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    window = PyEmbeddedIDE()
+    window.show()
+    sys.exit(app.exec())
